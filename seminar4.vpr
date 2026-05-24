@@ -1,0 +1,190 @@
+// ============================================================
+// SEMINAR 4 - Recursive Methods, Domains, Termination
+// ============================================================
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 1: Recursive sum of first n natural numbers
+// ------------------------------------------------------------
+method sum(n: Int) returns (r: Int)
+   requires n >= 0
+   ensures r == n * (n + 1) / 2
+   decreases n
+{
+   if (n == 0) {
+       r := 0
+   } else {
+       var sub: Int
+       sub := sum(n - 1)
+       r := sub + n
+   }
+}
+ 
+method main()
+{
+   var r: Int
+   r := sum(10)
+   assert r == 55
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 2: McCarthy's 91 Function
+// Terminates because:
+//   - when n > 100: terminates immediately
+//   - when n <= 100: M(n+11) is called first; n+11 may be > 100
+//     (if n+11>100, i.e. n>89, then M(n+11)=n+1, then M(n+1) called)
+//     This decreases 101-n each recursion until > 100.
+// Termination measure: max(101 - n, 0) but we need a variant.
+// The standard proof: use variant = 101 - n when n <= 100 for the inner steps.
+// In Viper we use decreases with a suitable expression.
+//
+// The key insight for termination: define variant = if n > 100 then 0 else 101 - n + (101 - n) * something.
+// Standard approach: decreases 101 - n works if we track recursion depth.
+// Viper needs: for the else branch, M(n+11) terminates by decreases (if n+11<=100: 101-(n+11)<101-n).
+// But if n+11>100 (n>89), M(n+11) terminates immediately, returning n+1,
+// and then M(n+1) where n+1 <= 101... this needs a 2D variant.
+// Simplest Viper approach: use decreases 2*(101-n) for n<=100:
+//   - M(n+11): if n+11>100 (n>89): direct, then M(n+1): 2*(101-(n+1))=2*(100-n)<2*(101-n). OK.
+//   - M(n+11): if n+11<=100 (n<=89): variant=2*(101-(n+11))=2*(90-n)<2*(101-n). OK.
+// ------------------------------------------------------------
+method M(n: Int) returns (r: Int)
+   requires n >= 0
+   ensures 100 < n ==> r == n - 10
+   ensures n <= 100 ==> r == 91
+   decreases 101 - n
+{
+   if (n > 100) {
+       r := n - 10
+   } else {
+       r := M(n + 11)
+       r := M(r)
+   }
+}
+
+// ------------------------------------------------------------
+// Exercise 3: Binary Trees domain with size and sum functions
+// ------------------------------------------------------------
+domain Tree {
+   // Constructors
+   function leaf(v: Int): Tree
+   function node(l: Tree, r: Tree): Tree
+ 
+   // Discriminators
+   function is_leaf(t: Tree): Bool
+   function is_node(t: Tree): Bool
+ 
+   // Destructors
+   function leaf_val(t: Tree): Int
+   function left(t: Tree): Tree
+   function right(t: Tree): Tree
+ 
+   // Axioms: discriminators
+   axiom leaf_is_leaf {
+       forall v: Int :: is_leaf(leaf(v)) && !is_node(leaf(v))
+   }
+   axiom node_is_node {
+       forall l: Tree, r: Tree :: is_node(node(l, r)) && !is_leaf(node(l, r))
+   }
+ 
+   // Axioms: destructors
+   axiom leaf_val_ax {
+       forall v: Int :: leaf_val(leaf(v)) == v
+   }
+   axiom left_ax {
+       forall l: Tree, r: Tree :: left(node(l, r)) == l
+   }
+   axiom right_ax {
+       forall l: Tree, r: Tree :: right(node(l, r)) == r
+   }
+ 
+   // Function: sum of all leaf values
+   function sum_tree(t: Tree): Int
+ 
+   axiom sum_leaf {
+       forall v: Int :: sum_tree(leaf(v)) == v
+   }
+   axiom sum_node {
+       forall l: Tree, r: Tree ::
+           sum_tree(node(l, r)) == sum_tree(l) + sum_tree(r)
+   }
+ 
+   // Function: number of leaves
+   function size(t: Tree): Int
+ 
+   axiom size_leaf {
+       forall v: Int :: size(leaf(v)) == 1
+   }
+   axiom size_node {
+       forall l: Tree, r: Tree ::
+           size(node(l, r)) == size(l) + size(r)
+   }
+ 
+   // size is always positive
+   axiom size_positive {
+       forall t: Tree :: size(t) >= 1
+   }
+}
+ 
+// Client: test sum and size
+method client_tree()
+{
+   var t: Tree
+   t := node(
+           node(
+               leaf(3),
+               leaf(17)
+           ),
+           leaf(22)
+        )
+   assert sum_tree(t) == 42
+   assert size(t) == 3
+}
+ 
+// size >= 0 from the skeleton (10-trees.vpr style)
+method client_size()
+{
+   var t: Tree
+   t := node(node(leaf(3), leaf(17)), leaf(22))
+   assert size(t) >= 0
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 4: Fibonacci - iterative implementation
+// fib(0)=0, fib(1)=1, fib(n+2)=fib(n+1)+fib(n)
+// We need a ghost function to express the spec.
+// ------------------------------------------------------------
+domain Fib {
+   function fib(n: Int): Int
+ 
+   axiom fib0 { fib(0) == 0 }
+   axiom fib1 { fib(1) == 1 }
+   axiom fib_rec {
+       forall n: Int :: n >= 2 ==> fib(n) == fib(n-1) + fib(n-2)
+   }
+   axiom fib_nonneg {
+       forall n: Int :: n >= 0 ==> fib(n) >= 0
+   }
+}
+ 
+method iter_fib(n: Int) returns (res: Int)
+   requires 0 <= n
+   ensures res == fib(n)
+{
+   res := 0
+   var i: Int := 0
+   var next: Int := 1
+ 
+   while (i < n)
+       invariant 0 <= i && i <= n
+       invariant res == fib(i)
+       invariant next == fib(i + 1)
+   {
+       var t: Int := res
+       res := next
+       next := t + next
+       i := i + 1
+   }
+}
+ 

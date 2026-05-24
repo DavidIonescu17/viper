@@ -1,0 +1,451 @@
+// ============================================================
+// SEMINAR 5 & 6 - Domains, Triggers, Lemmas, Permissions, Predicates
+// ============================================================
+ 
+ 
+// ============================================================
+// PART 1: 2D Point domain with add function (06-trigger-point.vpr)
+// Try different triggering patterns for the axiom.
+// ============================================================
+ 
+domain Point {
+   function cons(x: Int, y: Int): Point
+   function first(p: Point): Int
+   function second(p: Point): Int
+   function add(p: Point, q: Point): Point
+ 
+   axiom cons_first {
+       forall x: Int, y: Int :: { cons(x, y) } first(cons(x, y)) == x
+   }
+   axiom cons_second {
+       forall x: Int, y: Int :: { cons(x, y) } second(cons(x, y)) == y
+   }
+ 
+   // PATTERN A: trigger on add(p,q) — verification SUCCEEDS for the client below
+   axiom add_def_a {
+       forall p: Point, q: Point :: { add(p, q) }
+           first(add(p, q)) == first(p) + first(q) &&
+           second(add(p, q)) == second(p) + second(q)
+   }
+ 
+   // PATTERN B (alternative — causes non-termination if used alone):
+   // trigger on first(add(p,q)) — may loop if verifier keeps unfolding
+   // axiom add_def_b {
+   //     forall p: Point, q: Point :: { first(add(p, q)) }
+   //         first(add(p, q)) == first(p) + first(q) &&
+   //         second(add(p, q)) == second(p) + second(q)
+   // }
+ 
+   // PATTERN C: no trigger — verification may fail (verifier can't find instance)
+   // axiom add_def_c {
+   //     forall p: Point, q: Point ::
+   //         first(add(p, q)) == first(p) + first(q) &&
+   //         second(add(p, q)) == second(p) + second(q)
+   // }
+}
+ 
+// Client: should verify with pattern A
+method point_client()
+{
+   var x: Point := add(cons(17, 42), cons(3, 8))
+   assert first(x) == 20
+   assert second(x) == 50
+}
+ 
+/*
+TRIGGER PATTERN ANALYSIS:
+ a) Verification SUCCEEDS:  { add(p, q) }
+    The axiom fires as soon as add(...) appears, which happens in the client.
+ 
+ b) Verification FAILS:     { first(p) }  or  { second(q) }
+    The trigger doesn't match well — the verifier can't instantiate the axiom
+    from the client's assert statements alone.
+ 
+ c) Verification does NOT TERMINATE:  { first(add(p,q)), second(add(p,q)) }
+    with certain ill-formed trigger sets can loop if the RHS creates new terms
+    that match the trigger again. E.g., triggering on first(p)+first(q) could
+    cause looping in some verifier implementations.
+*/
+ 
+ 
+// ============================================================
+// PART 2: Lemma for foo function (16-exercise.vpr)
+// foo(x) = if x<=0 then 1 else foo(x-2)+3
+// Prove: 2 <= foo(foo(r)) - r
+// We need a lemma: foo(x) >= x + 2 for all x  (roughly)
+// Actually: foo(x) - x >= 2 when x > 0 (odd steps)
+// Better lemma: foo(x) >= 1 for all x, and foo(x) >= x + 2 ... let's check:
+//   foo(0)=1 >= 0+2? No. foo(0)=1, so foo(0)-0=1 < 2.
+// Real property: foo(r) >= r is not right either.
+// Let's compute: foo(0)=1, foo(1)=foo(-1)+3=1+3=4, foo(2)=foo(0)+3=4, foo(3)=foo(1)+3=7
+// foo(foo(r)) - r:
+//   r=0: foo(foo(0))=foo(1)=4, 4-0=4>=2 ✓
+//   r=1: foo(foo(1))=foo(4)=foo(2)+3=4+3=7, 7-1=6>=2 ✓
+//   r=-1: foo(foo(-1))=foo(1)=4, 4-(-1)=5>=2 ✓
+// Key lemma: foo(x) >= x + 2 for x > 0 won't hold for x=0 (1 vs 2).
+// Better: foo(x) >= 1 always, and we need foo(foo(r)) - r >= 2.
+// Decompose: let s=foo(r). Need foo(s) >= r+2 = r+2.
+// Since s=foo(r) >= 1 (always), and for s>=1: foo(s)=foo(s-2)+3 >= ...
+// The key lemma is: forall x :: foo(x) >= x + 2  ... wait that fails for x<=0.
+// forall x :: foo(x) >= 1 (base)
+// forall x, x>0 :: foo(x) = foo(x-2)+3 >= 1+3=4 > x for x<=3...
+// Simpler approach: lemma foo_lower_bound: foo(x) >= 1 (by induction on termination)
+// Then: s=foo(r)>=1, so foo(s)>=1. But we need foo(s)-r>=2, i.e. foo(s)>=r+2.
+// Since s=foo(r) and s>=1: if r<=0: s=1>= r+1 >= r; foo(s)=foo(1)=4>=r+2 when r<=2.
+// This is getting complex. The lemma we need is:
+//   foo(x) - x >= 2 for x >= 1, and foo(0) >= 1.
+// Check: foo(1)=4, 4-1=3>=2 ✓; foo(2)=4, 4-2=2>=2 ✓; foo(3)=7,7-3=4>=2 ✓. YES!
+// For x<=0: foo(x)=1, and r<=0 => foo(r)=1, foo(foo(r))=foo(1)=4, 4-r>=4>2 ✓.
+// ============================================================
+ 
+function foo(x: Int): Int {
+   x <= 0 ? 1 : foo(x - 2) + 3
+}
+ 
+// Lemma 1: foo is always >= 1
+method lemma_foo_ge_1(x: Int)
+   ensures foo(x) >= 1
+   decreases x + 1
+{
+   if (x > 0) {
+       lemma_foo_ge_1(x - 2)
+   }
+}
+ 
+// Lemma 2: for x >= 1, foo(x) >= x + 2
+method lemma_foo_gain(x: Int)
+   requires x >= 1
+   ensures foo(x) >= x + 2
+   decreases x
+{
+   if (x >= 3) {
+       lemma_foo_gain(x - 2)
+       assert foo(x) == foo(x - 2) + 3
+   } else {
+       if (x == 2) {
+           assert foo(x) == foo(0) + 3
+           assert foo(0) == 1
+       } else {
+           // x == 1
+           assert foo(x) == foo(-1) + 3
+           assert foo(-1) == 1
+       }
+   }
+}
+ 
+// Main client (16-exercise.vpr)
+method foo_client(r: Int)
+{
+   var s: Int := foo(r)
+   var t: Int := foo(s)
+ 
+   // Use lemmas:
+   lemma_foo_ge_1(r)    // foo(r) = s >= 1
+   // Case 1: r <= 0 => s = foo(r) = 1, t = foo(1) >= 1+2 = 3 >= r+2 (since r<=0)
+   // Case 2: r >= 1 => by lemma_foo_gain: s = foo(r) >= r+2 >= 3 >= 1
+   //         then t = foo(s), s >= r+2 >= 3 >= 1, so by lemma_foo_gain: t >= s+2 >= r+4 >= r+2
+ 
+   if (r <= 0) {
+       // s = foo(r) = 1 (since r<=0)
+       // t = foo(1), use lemma_foo_gain(1): t >= 1+2 = 3
+       lemma_foo_gain(1)
+       // t >= 3 = 3, r <= 0, so t - r >= 3 >= 2
+       assert 2 <= t - r
+   } else {
+       lemma_foo_gain(r)   // s >= r + 2 >= 3
+       lemma_foo_gain(s)   // t >= s + 2 >= r + 4
+       assert 2 <= t - r
+   }
+}
+ 
+ 
+// ============================================================
+// PART 3: Swap method (04-swap.vpr)
+// ============================================================
+field f: Int
+ 
+method swap(a: Ref, b: Ref)
+   requires acc(a.f) && acc(b.f)
+   ensures  acc(a.f) && acc(b.f)
+   ensures  a.f == old(b.f)
+   ensures  b.f == old(a.f)
+{
+   var tmp: Int := a.f
+   a.f := b.f
+   b.f := tmp
+}
+ 
+// Client: create two objects, swap, assert values exchanged
+method swap_client()
+{
+   var obj1: Ref := new(f)
+   var obj2: Ref := new(f)
+   obj1.f := 10
+   obj2.f := 20
+ 
+   swap(obj1, obj2)
+ 
+   assert obj1.f == 20
+   assert obj2.f == 10
+}
+ 
+// Client: pass the SAME reference twice — aliasing!
+// When a == b: a.f := b.f (no-op since same ref), b.f := tmp = old(a.f) = old(b.f).
+// Result: both a.f and b.f == old(a.f). The postcondition a.f==old(b.f)==old(a.f) HOLDS.
+// BUT: precondition acc(a.f) && acc(b.f) with a==b would require TWO permissions to a.f.
+// Viper uses fractional permissions: acc(a.f) && acc(a.f) == acc(a.f, 2) which is > 1 — INVALID.
+// So calling swap(obj, obj) FAILS the precondition. This is by design!
+method swap_alias_client()
+{
+   var obj: Ref := new(f)
+   obj.f := 42
+   // swap(obj, obj)  // This would FAIL: can't have acc(obj.f) && acc(obj.f)
+   // Instead, we note that aliasing is PREVENTED by the permission system.
+   assert obj.f == 42
+}
+ 
+ 
+// ============================================================
+// PART 4: Aliasing — alias method (changing precondition)
+// ============================================================
+ 
+// Original: requires acc(a.f) && acc(b.f) — prevents aliasing
+// To allow BOTH aliasing and non-aliasing calls, we use a weaker precondition:
+//   requires acc(a.f, 1/2) && acc(b.f, 1/2)  -- but then we can't write!
+// The standard solution: use a.f != b (if they're different objects).
+// Or: use conditional permission.
+// For the assert a.f == 5 to hold after a.f:=5; b.f:=7:
+//   If a == b: b.f:=7 overwrites a.f, so a.f==7, not 5. Assert FAILS.
+//   If a != b: a.f=5 unchanged by b.f:=7. Assert holds.
+// So: changing precondition to allow aliasing BREAKS the assertion when a==b.
+ 
+method alias_nonaliasing(a: Ref, b: Ref)
+   requires acc(a.f) && acc(b.f)
+   requires a != b          // explicitly forbid aliasing = keeps assertion valid
+   ensures  acc(a.f) && acc(b.f)
+   ensures  a.f == 5
+{
+   a.f := 5
+   b.f := 7
+   assert a.f == 5
+}
+ 
+// With aliasing allowed (a == b possible):
+// The precondition acc(a.f) alone (when a==b, a.f and b.f are the same location)
+// requires only ONE permission token:
+method alias_aliasing(a: Ref, b: Ref)
+   requires acc(a.f)
+   requires acc(b.f)
+   ensures  acc(a.f)
+   ensures  acc(b.f)
+{
+   a.f := 5
+   b.f := 7
+}
+/*
+Answer to "does the assertion still hold when precondition allows aliasing?":
+NO. If a == b, then b.f := 7 writes 7 to a.f, so a.f == 7 ≠ 5.
+The original precondition (acc(a.f) && acc(b.f)) implicitly prevents aliasing
+because Viper's permission system cannot give full write access to the same
+location twice. This is a fundamental feature of separation logic.
+*/
+ 
+ 
+// ============================================================
+// PART 5: Bank Account — permissions exercise (07-account.vpr)
+// ============================================================
+ 
+field bal: Int
+ 
+method create() returns (r: Ref)
+   ensures acc(r.bal)
+   ensures r.bal == 0
+{
+   r := new(bal)
+   r.bal := 0
+}
+ 
+method deposit(account: Ref, amount: Int)
+   requires acc(account.bal)
+   requires amount >= 0
+   ensures  acc(account.bal)
+   ensures  account.bal == old(account.bal) + amount
+{
+   account.bal := account.bal + amount
+}
+ 
+method transfer(from: Ref, to: Ref, amount: Int)
+   requires acc(from.bal) && acc(to.bal)
+   requires from != to
+   requires amount >= 0
+   requires from.bal >= amount
+   ensures  acc(from.bal) && acc(to.bal)
+   ensures  from.bal == old(from.bal) - amount
+   ensures  to.bal   == old(to.bal)   + amount
+{
+   from.bal := from.bal - amount
+   to.bal   := to.bal + amount
+}
+ 
+method account_client()
+{
+   var x: Ref
+   var y: Ref
+   var z: Ref
+ 
+   x := create()
+   y := create()
+   z := create()
+ 
+   deposit(x, 100)
+   deposit(y, 200)
+   deposit(z, 300)
+ 
+   transfer(x, y, 100)
+ 
+   assert x.bal == 0
+   assert y.bal == 300
+   assert z.bal == 300
+}
+ 
+ 
+// ============================================================
+// PART 6: Cyclic Lists predicate (07-cyclic.vpr)
+// ============================================================
+field next: Ref
+ 
+// lseg(this, last): a list segment from this up to (but not including) last
+predicate lseg(this: Ref, last: Ref) {
+   this != last ==> acc(this.next) && lseg(this.next, last)
+}
+ 
+// list(this): a cyclic list with sentinel node 'this'
+// The sentinel's next pointer leads through lseg back to the sentinel itself.
+predicate list(this: Ref) {
+   acc(this.next) && lseg(this.next, this)
+}
+ 
+// Helper: fold/unfold lseg
+method lseg_empty(n: Ref)
+   ensures lseg(n, n)
+{
+   fold lseg(n, n)
+}
+ 
+// (b) Create an empty cyclic list (sentinel only, next points to itself)
+method create_empty_list() returns (sentinel: Ref)
+   ensures list(sentinel)
+{
+   sentinel := new(next)
+   sentinel.next := sentinel
+   fold lseg(sentinel, sentinel)
+   fold list(sentinel)
+}
+ 
+// (c) Insert element right after the sentinel
+method insert_after_sentinel(sentinel: Ref)
+   requires list(sentinel)
+   ensures  list(sentinel)
+{
+   unfold list(sentinel)
+   // Now we have: acc(sentinel.next) && lseg(sentinel.next, sentinel)
+   var old_next: Ref := sentinel.next
+ 
+   var new_node: Ref := new(next)
+   new_node.next := old_next
+ 
+   // Build lseg(old_next, sentinel) we already have from unfolding
+   // Now lseg(new_node, sentinel): new_node.next = old_next, lseg(old_next, sentinel)
+   fold lseg(new_node, sentinel)
+ 
+   sentinel.next := new_node
+   fold list(sentinel)
+}
+ 
+ 
+// ============================================================
+// PART 7: Sorted List predicate (10-list-sorted.vpr)
+// ============================================================
+field val: Int
+// (reusing 'next' field from above)
+ 
+// sorted_list(this): represents a null-terminated sorted linked list
+function head_val(this: Ref): Int
+   requires this != null
+   requires sorted_list(this)
+{
+   unfolding sorted_list(this) in this.val
+}
+
+predicate sorted_list(this: Ref) {
+   this != null ==>
+       acc(this.val) &&
+       acc(this.next) &&
+       sorted_list(this.next) &&
+       (this.next != null ==> this.val <= head_val(this.next))
+}
+ 
+// ============================================================
+// PART 8: Flyweight pattern (05-flyweight.vpr)
+// ============================================================
+// field val: Int  (already declared above)
+field cache: Ref   // factory holds a reference to the cached flyweight (or null)
+ 
+// Flyweight invariant: if cache != null, we have read access to cache.val
+predicate factory_inv(factory: Ref) {
+   acc(factory.cache) &&
+   (factory.cache != null ==>
+       acc(factory.cache.val, 1/2))
+}
+
+method factory_get(factory: Ref) returns (fw: Ref)
+   requires factory_inv(factory)
+   ensures  factory_inv(factory)
+   ensures  fw != null
+{
+   unfold factory_inv(factory)
+   if (factory.cache == null) {
+       fw := new(val)
+       fw.val := 0
+       factory.cache := fw
+       fold factory_inv(factory)
+   } else {
+       fw := factory.cache
+       fold factory_inv(factory)
+   }
+}
+ 
+// ============================================================
+// BONUS: Commutativity of multiplication X(n,m) = n*m
+// (17-commutativity.vpr)
+// X(n,m) = if m==0 then 0 else n + X(n, m-1)
+// ============================================================
+function X(n: Int, m: Int): Int
+   requires n >= 0 && m >= 0
+{
+   m == 0 ? 0 : n + X(n, m - 1)
+}
+ 
+// Helper lemma: X(n,m) = n*m
+method lemma_X_correct(n: Int, m: Int)
+   requires n >= 0 && m >= 0
+   ensures  X(n, m) == n * m
+   decreases m
+{
+   if (m > 0) {
+       lemma_X_correct(n, m - 1)
+       // X(n,m) = n + X(n,m-1) = n + n*(m-1) = n*m
+   }
+}
+ 
+// Commutativity lemma: X(n,m) == X(m,n)
+method lemma_X_commutative(n: Int, m: Int)
+   requires n >= 0 && m >= 0
+   ensures  X(n, m) == X(m, n)
+   decreases n + m
+{
+   lemma_X_correct(n, m)
+   lemma_X_correct(m, n)
+   // X(n,m) = n*m = m*n = X(m,n)
+}
+ 

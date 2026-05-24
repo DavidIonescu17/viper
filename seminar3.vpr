@@ -1,0 +1,148 @@
+// ============================================================
+// SEMINAR 3 - Loop Invariants and Square Method
+// ============================================================
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 1 (07-...): Integer Division via Subtraction
+// Computes M div N (result in res), remainder in m
+// Invariant: M == res * N + m   AND   m >= 0   AND   N > 0
+// ------------------------------------------------------------
+method division()
+{
+   var M: Int
+   var N: Int
+   var res: Int
+ 
+   assume N > 0 && M >= 0
+ 
+   var m: Int := M
+   res := 0
+ 
+   while (m >= N)
+       invariant M == res * N + m
+       invariant m >= 0
+       invariant N > 0
+   {
+       m := m - N
+       res := res + 1
+   }
+ 
+   assert M == res * N + m
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 2 (08-...): Binary Multiplication (Russian Peasant)
+// Computes n * m using bit shifts
+// Invariant: res + x * y == n * m
+// ------------------------------------------------------------
+method binary_mult()
+{
+   var n: Int
+   var m: Int
+   var res: Int
+ 
+   assume n >= 0 && m >= 0
+ 
+   var x: Int := n
+   var y: Int := m
+   res := 0
+ 
+   while (x > 0)
+       invariant res + x * y == n * m
+       invariant x >= 0
+   {
+       if (x % 2 == 1) {
+           res := res + y
+       }
+       x := x / 2      // right shift
+       y := y * 2      // left shift
+   }
+ 
+   assert res == n * m
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 3: Integer Square Root (slow version)
+// Invariant: res * res <= n  AND  res >= 0
+// ------------------------------------------------------------
+method int_sqrt()
+{
+   var n: Int
+   assume n >= 0
+   var res: Int
+   res := 0
+ 
+   while ((res + 1) * (res + 1) <= n)
+       invariant res * res <= n
+       invariant res >= 0
+   {
+       res := res + 1
+   }
+ 
+   assert res * res <= n && n < (res + 1) * (res + 1)
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 4: Integer Square Root (fast version using x = (res+1)^2)
+// x tracks (res+1)^2 = res^2 + 2*res + 1, updated as x += 2*res+3
+// Invariant: x == (res+1)*(res+1)  AND  res*res <= n  AND  res >= 0
+// ------------------------------------------------------------
+method int_sqrt_fast()
+{
+   var n: Int
+   assume n >= 0
+   var res: Int
+   res := 0
+   var x: Int := 1   // x == (res+1)^2 == 1 initially
+ 
+   while (x <= n)
+       invariant x == (res + 1) * (res + 1)
+       invariant res * res <= n
+       invariant res >= 0
+   {
+       x := x + 2 * res + 3   // new x = (res+2)^2 = res^2+4res+4 = x + 2res+3
+       res := res + 1
+   }
+ 
+   assert res * res <= n && n < (res + 1) * (res + 1)
+}
+ 
+ 
+// ------------------------------------------------------------
+// Exercise 5: Compute n*n using only +1 (no multiplication!)
+// Strategy: use a nested loop to add n to itself n times.
+// Outer loop: i goes from 0 to n, each iteration adds n to res via inner loop.
+// Actually simpler: single loop, add n ones exactly n times total.
+// But we can't use y+z, so we track with two counters.
+// Loop: i from 0 to n (outer), inner adds 1 to res n times per outer step.
+// Outer invariant: res == i * n
+// Inner invariant: res == i * n + j  (j counts inner steps)
+// ------------------------------------------------------------
+method square(n: Int) returns (res: Int)
+   requires n >= 0
+   ensures res == n * n
+{
+   res := 0
+   var i: Int := 0
+ 
+   while (i < n)
+       invariant 0 <= i && i <= n
+       invariant res == i * n
+   {
+       // Add n to res one step at a time (only +1 allowed)
+       var j: Int := 0
+       while (j < n)
+           invariant 0 <= j && j <= n
+           invariant res == i * n + j
+       {
+           res := res + 1
+           j := j + 1
+       }
+       i := i + 1
+   }
+}
+ 
