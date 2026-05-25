@@ -70,19 +70,17 @@ method binary_mult()
 // ------------------------------------------------------------
 method int_sqrt()
 {
-   var n: Int
-   assume n >= 0
-   var res: Int
-   res := 0
- 
-   while ((res + 1) * (res + 1) <= n)
-       invariant res * res <= n
-       invariant res >= 0
-   {
-       res := res + 1
-   }
- 
-   assert res * res <= n && n < (res + 1) * (res + 1)
+    var n: Int
+    assume n >= 0
+    var res: Int
+    res := 0
+    while ((res + 1) * (res + 1) < n)
+    invariant res * res <= n
+    //checking res >= 0 is not needed since squares are always non-negative
+    {
+        res := res + 1
+    }
+    assert res * res <= n && n <= (res + 1) * (res + 1)
 }
  
  
@@ -93,31 +91,26 @@ method int_sqrt()
 // ------------------------------------------------------------
 method int_sqrt_fast()
 {
-   var n: Int
-   assume n >= 0
-   var res: Int
-   res := 0
-   var x: Int := 1   // x == (res+1)^2 == 1 initially
- 
-   while (x <= n)
-       invariant x == (res + 1) * (res + 1)
-       invariant res * res <= n
-       invariant res >= 0
-   {
-       x := x + 2 * res + 3   // new x = (res+2)^2 = res^2+4res+4 = x + 2res+3
-       res := res + 1
-   }
- 
-   assert res * res <= n && n < (res + 1) * (res + 1)
+    var n: Int
+    assume n >= 0
+    var res: Int
+    res := 0
+    var x: Int := 1
+    while (x < n)
+    invariant x == (res + 1) * (res + 1)
+    invariant res * res <= n
+    invariant res >= 0
+    {
+        x := x + 2 * res + 3
+        res := res + 1
+    }
+    assert res * res <= n && n <= (res + 1) * (res + 1)
 }
  
  
 // ------------------------------------------------------------
 // Exercise 5: Compute n*n using only +1 (no multiplication!)
 // Strategy: use a nested loop to add n to itself n times.
-// Outer loop: i goes from 0 to n, each iteration adds n to res via inner loop.
-// Actually simpler: single loop, add n ones exactly n times total.
-// But we can't use y+z, so we track with two counters.
 // Loop: i from 0 to n (outer), inner adds 1 to res n times per outer step.
 // Outer invariant: res == i * n
 // Inner invariant: res == i * n + j  (j counts inner steps)
@@ -145,4 +138,3 @@ method square(n: Int) returns (res: Int)
        i := i + 1
    }
 }
- 
