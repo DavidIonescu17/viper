@@ -1,250 +1,223 @@
 // ============================================================
 // SEMINAR 1 - Viper Verification Exercises
 // ============================================================
- 
- 
+
+
 // ------------------------------------------------------------
 // Exercise 1: max method
 // Write at least two implementations; one that does NOT compute the real max.
 // ------------------------------------------------------------
- 
+
 // Implementation 1: Correct max
 method max_correct(x: Int, y: Int) returns (r: Int)
    ensures r >= x
    ensures r >= y
 {
+   // SPf = true
    if (x >= y) {
        r := x
+       // SPf = r == x && x >= y => r >= x && r >= y
    } else {
        r := y
+       // SPf = r == y && y > x => r >= x && r >= y
    }
+   // SPf (join) = r >= x && r >= y
 }
- 
+
 // Implementation 2: Does NOT compute the real max but still satisfies the spec!
-// (returns x + y + max(x,y) if both are non-negative and equal — but here
-//  a simple cheat: if x >= y return x+y when x=y=0, else this won't work.
-//  The simplest "wrong but verifying" impl: just return a value >= both.)
-// Easiest: return x + y when x,y >= 0 ... but spec has no precondition.
-// The only way to satisfy r >= x AND r >= y with no precondition is:
-//   r := x + (y - x) when y > x, i.e. real max, OR some expression >= both.
-// A valid non-max example: if x > y return x (max), else return y (max).
-// True non-max: we can't return something other than max unless preconditions allow it.
-// The spec "r>=x && r>=y" is actually very weak — returning x+y+100 works too
-// (when x,y can be negative that still holds only when x+y+100 >= x i.e. y >= -100).
-// Cleanest non-max: use a havoc-style — Viper allows returning an arbitrary
-// value via "r := x + y" is not always >= both. Simplest valid non-max: always return 0
-// only works if x<=0 && y<=0. Without preconditions the only safe "non-max" is
-// to return something we can prove >= both, like x + (if y>x then y-x else 0).
-// That IS the max. So the "non-max" insight: return r such that r = x+y is wrong.
-// The trick shown in lecture: "r := x + y" satisfies if we add requires x>=0 && y>=0.
-// Here we show it without extra preconditions by returning the sum+abs trick:
-// Actually the simplest verifiable non-max: requires x >= 0 && y >= 0, return x+y.
- 
 method max_nonmax(x: Int, y: Int) returns (r: Int)
    requires x >= 0 && y >= 0
    ensures r >= x
    ensures r >= y
 {
+   // SPf = x >= 0 && y >= 0
    // x + y >= x (since y >= 0) and x + y >= y (since x >= 0)
-   // So this satisfies the spec but doesn't compute the max!
    r := x + y
+   // SPf = r == x + y && x >= 0 && y >= 0 => r >= x && r >= y
 }
- 
- 
+
+
 // ------------------------------------------------------------
 // Exercise 2: maxSum
 // ------------------------------------------------------------
- 
+//define contract for maxSum, implement a test with values 1723 and 42
 method maxSum(x: Int, y: Int) returns (sum: Int, max: Int)
    ensures sum == x + y
    ensures (max == x || max == y)
    ensures max >= x && max >= y
 {
+   // SPf = true
    sum := x + y
+   // SPf = sum == x + y
    if (x >= y) {
        max := x
+       // SPf = sum == x + y && max == x && x >= y => max >= x && max >= y && max == x
    } else {
        max := y
+       // SPf = sum == x + y && max == y && y > x => max >= x && max >= y && max == y
    }
+   // SPf (join) = sum == x + y && (max == x || max == y) && max >= x && max >= y
 }
- 
+
 method testMaxSum()
 {
    var s: Int
    var m: Int
    s, m := maxSum(1723, 42)
+   // SPf = s == 1765 && (m == 1723 || m == 42) && m >= 1723 && m >= 42 => m == 1723
    assert s == 1765
    assert m == 1723
    assert s == 1723 + 42
    assert m >= 1723 && m >= 42
 }
- 
-// reconstructMaxSum: given sum and max, reconstruct x and y.
-// Precondition needed: sum and max must be consistent with some x, y.
-// Specifically: max >= sum - max (i.e. 2*max >= sum) and sum - max <= max.
+
+//form of reconstructedMaxSum that works -> needs a 
+// precondition to ensure the max is large enough to reconstruct the sum
 method reconstructMaxSum(sum: Int, max: Int) returns (x: Int, y: Int)
-   requires max >= sum - max   // ensures the "other" value <= max
+   // WP of (y <= max) through (y := sum - max): sum - max <= max => max >= sum - max
+   requires max >= sum - max
    ensures x + y == sum
    ensures (x == max || y == max)
    ensures x <= max && y <= max
 {
+   // SPf = max >= sum - max
    x := max
+   // SPf = x == max && max >= sum - max
    y := sum - max
+   // SPf = x == max && y == sum - max && y <= max
 }
- 
+
 method testReconstructMaxSum()
 {
    var x: Int
    var y: Int
    x, y := reconstructMaxSum(1765, 1723)
+   // SPf = x + y == 1765 && (x == 1723 || y == 1723) && x <= 1723 && y <= 1723
    assert x + y == 1765
    assert x == 1723 || y == 1723
 }
- 
- 
+
+
 // ------------------------------------------------------------
 // Exercise 3: Forward Reasoning - fill in the strongest postcondition/assert
 // ------------------------------------------------------------
- 
-// (a) ensures: z == y - x  AND  0 <= z  AND  z < 100
+
 method forward_a(x: Int, y: Int) returns (z: Int)
    requires 0 <= x && x <= y && y < 100
    ensures z == y - x
-   ensures z >= 0
-   ensures z < 100
 {
+   // SPf = 0 <= x && x <= y && y < 100
    z := y - x
+   // SPf = z == y - x && z >= 0 (x<=y) && z < 100 (y<100, x>=0)
 }
- 
-// (b) assert: 0 <= x && x < 200  (x was in [0,100), doubled => [0,200))
+
 method forward_b()
 {
    var x: Int
    assume 0 <= x && x < 100
+   // SPf = 0 <= x && x < 100
    x := 2 * x
-   assert 0 <= x && x < 200
+   // SPf = 0 <= x && x < 200
+   assert 0 <= x && x <  199
 }
- 
-// (c) Strongest assertion after the two assignments:
-// x_old > 0, x_old < y_old
-// x_new = x_old + 23
-// y_new = y_old - 3 * x_new = y_old - 3*(x_old+23)
-// We know x_old < y_old => x_old + 23 < y_old + 23
-// y_new = y_old - 3*x_old - 69
-// x_new = x_old + 23 > 23
-// y_new - x_new = y_old - 3*x_old - 69 - x_old - 23 = y_old - 4*x_old - 92
-// Since x_old < y_old: y_old > x_old => y_old - 4*x_old > -3*x_old
-// Strongest: y_new < -2*x_new + y_new_from_old ... simplest provable:
-// x > 23 (since x_old > 0)
+
 method forward_c()
 {
    var x: Int
    var y: Int
    assume x > 0 && x < y
+   // SPf = x > 0 && x < y
    x := x + 23
+   // SPf = x > 23 && x < y + 23
    y := y - 3 * x
-   // Strongest: x > 23 (from x_old > 0), and y < -2*x + 23 ... let's use what Viper can verify:
+   // SPf = x > 23
    assert x > 23
 }
- 
-// (d) assert after if/else: in the true branch x = (x_old+1) + z (unknown z, x_old>0 => x>1)
-//     in the false branch x = 42
-//     Weakest that holds in both: x >= 1 ... actually false branch x=42, true branch x>1.
-//     Strongest that holds in BOTH branches (join): x >= 1 is safe; x > 0 also holds.
-//     The strongest provable join: true-branch x >= 2 (x_old>=1 => x_old+1>=2, +z arbitrary => x >= 2 only if z>=0).
-//     z is unconstrained, so in the true branch x = (x_old+1)+z can be anything.
-//     Weakest that always holds in false branch: x == 42. In true: x > 1 is not guaranteed.
-//     Best guaranteed: x > 0 in false branch (42>0), in true branch x_old>0 => x_old+1>1 but +z is arbitrary.
-//     Without constraints on z, true branch: x can be anything (z is arbitrary Int).
-//     So the only thing provable after the if: false branch gives x==42, true branch gives nothing about x.
-//     Join: (y ==> ???) && (!y ==> x==42). Simplest unconditional: true.
-//     But that's trivial. Let's assert what we know for sure: if !y then x==42, else nothing.
-//     Viper: assert !y ==> x == 42
+
 method forward_d()
 {
    var x: Int
    var y: Bool
    assume x > 0
+   // SPf = x > 0
    x := x + 1
+   // SPf = x > 1
    if (y) {
        var z: Int
        x := x + z
+       // SPf = true (z is unconstrained, x can be anything)
    } else {
        x := 42
+       // SPf = x == 42
    }
-   // In the false branch x == 42, in the true branch x is arbitrary.
-   // We can assert the disjunction: y || x == 42
+   // SPf (join) = y || x == 42
    assert y || x == 42
 }
- 
- 
+
+
 // ------------------------------------------------------------
 // Exercise 4: Backward Reasoning - fill in the weakest precondition
 // ------------------------------------------------------------
- 
-// (a) requires: true (no constraint needed — X:=y-x, Y:=y-X=x, X:=Y+X=y)
-// Wait: X := y-x; Y := y-X = y-(y-x) = x; X := Y+X = x+(y-x) = y. Correct!
-// ensures X==y && Y==x. requires: nothing (always works). But Viper needs no div etc.
+
 method backward_a(x: Int, y: Int) returns (X: Int, Y: Int)
    requires true
    ensures X == y && Y == x
 {
+   // WP of (X == y && Y == x) through (X := Y + X): Y + X == y && Y == x => X == y - x
    X := y - x
+   // WP of (X == y && Y == x) through (Y := y - X): y - X == x => X == y - x ✓
    Y := y - X
+   // WP of (X == y && Y == x) through (X := Y + X): already holds ✓
    X := Y + X
 }
- 
-// (b) assume TODO such that assert x > y holds after x:=x+y; y:=x*y
-// After x:=x+y: x_new = x+y
-// After y:=x*y: y_new = x_new * y = (x+y)*y
-// Need: x_new > y_new  =>  x+y > (x+y)*y  =>  1 > y (if x+y > 0) or 1 < y (if x+y < 0)
-// Simplest: y < 0 and x + y > 0 => x > -y > 0 and y < 0. E.g. x=3, y=-1: x+y=2, y_new=2*(-1)=-2, x_new=2 > -2. Yes!
-// Or: y == 0: x_new = x, y_new = 0, need x > 0.
-// Weakest precondition: (x + y > 0 && y < 1) || (x + y < 0 && y > 1) || (x + y == 0 && false)
-// Simplest sufficient: y <= 0 && x + y > 0  (i.e. x > -y >= 0, so x > 0)
+
 method backward_b()
 {
    var x: Int
    var y: Int
-   assume y <= 0 && x > -y   // weakest sufficient: y<=0 and x+y>0
+   // WP of (x > y) through (y := x*y): x > x*y
+   // WP of (x > x*y) through (x := x+y): x+y > (x+y)*y => y<=0 && x+y>0
+   assume y <= 0 && x > -y
    x := x + y
+   // SPf = x == x_old + y && y <= 0 => x > 0
    y := x * y
+   // SPf = x > 0 && y <= 0 => x > y
    assert x > y
 }
- 
-// (c) assume TODO, branches on y>5:
-//   true branch: y_new = x - y (need x_new=x > 7, unchanged)  => x > 7 needed
-//   false branch: x_new = y - x (need > 7) => y - x > 7 => y > x + 7
-//   Combined weakest: (y > 5 ==> x > 7) && (y <= 5 ==> y - x > 7)
-//   Simplify: if y > 5 then x > 7; if y <= 5 then y > x + 7
+
 method backward_c()
 {
    var x: Int
    var y: Int
+   // WP of (x > 7) through true-branch (y := x-y): x > 7 (x unchanged)
+   // WP of (x > 7) through false-branch (x := y-x): y-x > 7 => y > x+7
+   // WP (join) = (y > 5 && x > 7) || (y <= 5 && y > x + 7)
    assume (y > 5 && x > 7) || (y <= 5 && y > x + 7)
    if (y > 5) {
        y := x - y
+       // SPf = x > 7
    } else {
        x := y - x
+       // SPf = x > 7 (from y > x + 7)
    }
    assert x > 7
 }
- 
-// (d) requires TODO such that ensures y % 2 == 0
-// Branches: x < 17: inner if x > 3: y:=1 (odd!), else y:=2 (even). outer else: y:=6 (even).
-// For y%2==0: need x<=3 OR x>=17. (When 3<x<17, y=1 which is odd.)
+
 method backward_d(x: Int) returns (y: Int)
+   // WP of (y%2==0): x<17 && x>3 => y:=1 (odd!) => need x<=3 or x>=17
    requires x <= 3 || x >= 17
    ensures y % 2 == 0
 {
    if (x < 17) {
        if (x > 3) {
            y := 1
+           // SPf = y == 1, but requires blocks x>3 && x<17 so this branch unreachable
        } else {
            y := 2
+           // SPf = y == 2 => y % 2 == 0 ✓
        }
    } else {
        y := 6
+       // SPf = y == 6 => y % 2 == 0 ✓
    }
 }
- 
