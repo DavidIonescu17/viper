@@ -52,20 +52,7 @@ method point_client()
    assert second(x) == 50
 }
  
-/*
-TRIGGER PATTERN ANALYSIS:
- a) Verification SUCCEEDS:  { add(p, q) }
-    The axiom fires as soon as add(...) appears, which happens in the client.
- 
- b) Verification FAILS:     { first(p) }  or  { second(q) }
-    The trigger doesn't match well — the verifier can't instantiate the axiom
-    from the client's assert statements alone.
- 
- c) Verification does NOT TERMINATE:  { first(add(p,q)), second(add(p,q)) }
-    with certain ill-formed trigger sets can loop if the RHS creates new terms
-    that match the trigger again. E.g., triggering on first(p)+first(q) could
-    cause looping in some verifier implementations.
-*/
+
  
  
 // ============================================================
@@ -189,11 +176,7 @@ method swap_client()
    assert obj2.f == 10
 }
  
-// Client: pass the SAME reference twice — aliasing!
-// When a == b: a.f := b.f (no-op since same ref), b.f := tmp = old(a.f) = old(b.f).
-// Result: both a.f and b.f == old(a.f). The postcondition a.f==old(b.f)==old(a.f) HOLDS.
-// BUT: precondition acc(a.f) && acc(b.f) with a==b would require TWO permissions to a.f.
-// Viper uses fractional permissions: acc(a.f) && acc(a.f) == acc(a.f, 2) which is > 1 — INVALID.
+// Client: pass the SAME reference twice
 // So calling swap(obj, obj) FAILS the precondition. This is by design!
 method swap_alias_client()
 {
@@ -211,7 +194,6 @@ method swap_alias_client()
  
 // Original: requires acc(a.f) && acc(b.f) — prevents aliasing
 // To allow BOTH aliasing and non-aliasing calls, we use a weaker precondition:
-//   requires acc(a.f, 1/2) && acc(b.f, 1/2)  -- but then we can't write!
 // The standard solution: use a.f != b (if they're different objects).
 // Or: use conditional permission.
 // For the assert a.f == 5 to hold after a.f:=5; b.f:=7:
@@ -448,4 +430,3 @@ method lemma_X_commutative(n: Int, m: Int)
    lemma_X_correct(m, n)
    // X(n,m) = n*m = m*n = X(m,n)
 }
- 
