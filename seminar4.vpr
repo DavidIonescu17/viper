@@ -8,8 +8,8 @@
 // ------------------------------------------------------------
 method sum(n: Int) returns (r: Int)
    requires n >= 0
-   ensures r == n * (n + 1) / 2
-   decreases n
+   ensures r == n * (n + 1) / 2 // Gauss's formula
+   decreases n // decreases with each recursive call, ensuring termination
 {
    if (n == 0) {
        r := 0
@@ -30,37 +30,25 @@ method main()
  
 // ------------------------------------------------------------
 // Exercise 2: McCarthy's 91 Function
-// Terminates because:
-//   - when n > 100: terminates immediately
-//   - when n <= 100: M(n+11) is called first; n+11 may be > 100
-//     (if n+11>100, i.e. n>89, then M(n+11)=n+1, then M(n+1) called)
-//     This decreases 101-n each recursion until > 100.
-// Termination measure: max(101 - n, 0) but we need a variant.
-// The standard proof: use variant = 101 - n when n <= 100 for the inner steps.
-// In Viper we use decreases with a suitable expression.
-//
-// The key insight for termination: define variant = if n > 100 then 0 else 101 - n + (101 - n) * something.
-// Standard approach: decreases 101 - n works if we track recursion depth.
-// Viper needs: for the else branch, M(n+11) terminates by decreases (if n+11<=100: 101-(n+11)<101-n).
-// But if n+11>100 (n>89), M(n+11) terminates immediately, returning n+1,
-// and then M(n+1) where n+1 <= 101... this needs a 2D variant.
-// Simplest Viper approach: use decreases 2*(101-n) for n<=100:
-//   - M(n+11): if n+11>100 (n>89): direct, then M(n+1): 2*(101-(n+1))=2*(100-n)<2*(101-n). OK.
-//   - M(n+11): if n+11<=100 (n<=89): variant=2*(101-(n+11))=2*(90-n)<2*(101-n). OK.
 // ------------------------------------------------------------
+
 method M(n: Int) returns (r: Int)
-   requires n >= 0
-   ensures 100 < n ==> r == n - 10
-   ensures n <= 100 ==> r == 91
-   decreases 101 - n
+    requires n >= 0
+    ensures 100 < n ==> r == n - 10
+    ensures n <= 100 ==> r == 91
+    decreases (n > 100) ? 0 : (101 - n) // measure for termination: 0 if n > 100, otherwise 101 - n
 {
-   if (n > 100) {
-       r := n - 10
-   } else {
-       r := M(n + 11)
-       r := M(r)
-   }
+    if (n > 100) {
+        r := n - 10
+    } else {
+        r := M(n + 11)
+        r := M(r)
+    }
 }
+
+// n + 11 > 100?
+//   if n > 89:  yes -> n+11 is in [101..111], measure becomes 0
+//   if n ≤ 89:  no  -> measure becomes 101 - (n+11) 
 
 // ------------------------------------------------------------
 // Exercise 3: Binary Trees domain with size and sum functions
@@ -80,6 +68,8 @@ domain Tree {
    function right(t: Tree): Tree
  
    // Axioms: discriminators
+
+   // A tree is either a leaf or a node, but not both
    axiom leaf_is_leaf {
        forall v: Int :: is_leaf(leaf(v)) && !is_node(leaf(v))
    }
@@ -88,6 +78,7 @@ domain Tree {
    }
  
    // Axioms: destructors
+
    axiom leaf_val_ax {
        forall v: Int :: leaf_val(leaf(v)) == v
    }
@@ -112,6 +103,7 @@ domain Tree {
    // Function: number of leaves
    function size(t: Tree): Int
  
+   // size of a leaf is 1, size of a node is the sum of sizes of its children
    axiom size_leaf {
        forall v: Int :: size(leaf(v)) == 1
    }
