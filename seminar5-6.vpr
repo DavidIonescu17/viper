@@ -307,7 +307,7 @@ predicate list(this: Ref) {
    acc(this.next) && lseg(this.next, this)
 }
  
-// Helper: fold/unfold lseg
+// Helper: fold lseg
 method lseg_empty(n: Ref)
    ensures lseg(n, n)
 {
@@ -348,6 +348,7 @@ method insert_after_sentinel(sentinel: Ref)
 // ============================================================
 // PART 7: Sorted List predicate (10-list-sorted.vpr)
 // ============================================================
+
 field val: Int
 // (reusing 'next' field from above)
  
@@ -366,6 +367,8 @@ predicate sorted_list(this: Ref) {
        sorted_list(this.next) &&
        (this.next != null ==> this.val <= head_val(this.next))
 }
+
+
  
 // ============================================================
 // PART 8: Flyweight pattern (05-flyweight.vpr)
@@ -395,38 +398,4 @@ method factory_get(factory: Ref) returns (fw: Ref)
        fw := factory.cache
        fold factory_inv(factory)
    }
-}
- 
-// ============================================================
-// BONUS: Commutativity of multiplication X(n,m) = n*m
-// (17-commutativity.vpr)
-// X(n,m) = if m==0 then 0 else n + X(n, m-1)
-// ============================================================
-function X(n: Int, m: Int): Int
-   requires n >= 0 && m >= 0
-{
-   m == 0 ? 0 : n + X(n, m - 1)
-}
- 
-// Helper lemma: X(n,m) = n*m
-method lemma_X_correct(n: Int, m: Int)
-   requires n >= 0 && m >= 0
-   ensures  X(n, m) == n * m
-   decreases m
-{
-   if (m > 0) {
-       lemma_X_correct(n, m - 1)
-       // X(n,m) = n + X(n,m-1) = n + n*(m-1) = n*m
-   }
-}
- 
-// Commutativity lemma: X(n,m) == X(m,n)
-method lemma_X_commutative(n: Int, m: Int)
-   requires n >= 0 && m >= 0
-   ensures  X(n, m) == X(m, n)
-   decreases n + m
-{
-   lemma_X_correct(n, m)
-   lemma_X_correct(m, n)
-   // X(n,m) = n*m = m*n = X(m,n)
 }
